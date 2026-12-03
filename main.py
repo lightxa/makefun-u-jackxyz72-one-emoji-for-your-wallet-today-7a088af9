@@ -49,7 +49,9 @@ def passes_gate(text: str) -> bool:
     Three independent conditions, all must hold:
     - length is a single character and inside 1..280;
     - that character is the melting face, by code point;
-    - its Unicode category marks it as a symbol, not text.
+    - its Unicode category marks it as a symbol, not text;
+    - its official Unicode name is exactly MELTING FACE, so a
+      lookalike glyph from a different code point cannot slip in.
     """
     if not (GATE_MIN_CHARS <= len(text) <= GATE_MAX_CHARS):
         return False
@@ -60,7 +62,21 @@ def passes_gate(text: str) -> bool:
         return False
     if not unicodedata.category(sole_char).startswith("So"):
         return False
+    if unicodedata.name(sole_char, "") != "MELTING FACE":
+        return False
     return True
+
+
+def encode_entry(text: str) -> bytes:
+    """Encode the entry as UTF-8 and prove it round-trips cleanly.
+
+    A lone surrogate or a mangled code point would fail the decode
+    check here instead of landing as corrupt bytes in entry.txt.
+    """
+    payload = text.encode("utf-8")
+    if payload.decode("utf-8") != text:
+        raise ValueError("entry text does not round-trip through UTF-8")
+    return payload
 
 
 def write_entry(text: str, output_dir: Path) -> Path:
@@ -71,7 +87,7 @@ def write_entry(text: str, output_dir: Path) -> Path:
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     target = output_dir / OUTPUT_FILENAME
-    target.write_text(text, encoding="utf-8", newline="")
+    target.write_bytes(encode_entry(text))
     return target
 
 
