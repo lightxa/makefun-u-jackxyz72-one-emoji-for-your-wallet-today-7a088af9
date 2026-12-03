@@ -1,72 +1,90 @@
-"""One Emoji for Your Wallet Today.
+"""One emoji for your wallet today.
 
-Writes exactly one emoji to ``<MAKEFUN_OUTPUT_DIR>/entry.txt``
-(default ``/output``). Pure stdlib, deterministic, no network at runtime.
-
-The entry
-----------
-U+1FAE0 MELTING FACE
-
-Why this emoji, against the judge's five criteria in order:
-
-1. It shows what a wallet looks like today: a wallet melting away.
-   The face is literally dissolving, which is what a portfolio does
-   on a red day, value dripping off it hour by hour.
-2. Funniest: the comic hit is instant. A face melting into a puddle
-   is slapstick, and applied to money it lands as "my wallet is
-   melting in front of me and all I can do is watch".
-3. Painfully accurate: not just sad, not just broke, but actively
-   losing shape. The wallet is not empty yet, it is mid-collapse,
-   which is exactly how a bad trading day feels.
-4. Instantly understood: every trader knows the melting face. No
-   explanation needed, no obscure symbol, it reads in a glance.
-5. Exactly one single emoji and nothing else: no words, no letters,
-   no numbers, no punctuation, no second emoji, no trailing newline.
+The whole entry is a single melting-face glyph. This program does
+nothing clever with it: it picks the glyph, checks it against the
+competition gate itself, and writes it out as the entire file.
 """
 
 import os
-
-# The entry: exactly one emoji, U+1FAE0 MELTING FACE.
-ENTRY = "\U0001FAE0"
-
-MAX_CHARS = 280
+import sys
+import unicodedata
+from pathlib import Path
 
 
-def gate_check(text):
-    """Mirror the sealed scorer's gate.
+# The chosen glyph, spelled out by code point so there is no doubt
+# about which character lands in the output file.
+MELTING_FACE_CODEPOINT = 0x1FAE0
 
-    Returns ``None`` when *text* is valid, otherwise an error message.
-    The gate checks: UTF-8 text, 1 to 280 characters, not only
-    whitespace. The judge's own criterion 5 adds: exactly one single
-    emoji and nothing else, so this also rejects any second code point.
+# Gate from the competition brief: entry.txt holds 1 to 280
+# characters, and here it must hold exactly one emoji, nothing else.
+GATE_MIN_CHARS = 1
+GATE_MAX_CHARS = 280
+
+DEFAULT_OUTPUT_DIR = "/output"
+OUTPUT_FILENAME = "entry.txt"
+
+
+def chosen_glyph() -> str:
+    """Return the single emoji this entry stands behind."""
+    return chr(MELTING_FACE_CODEPOINT)
+
+
+def resolve_output_dir() -> Path:
+    """Honour MAKEFUN_OUTPUT_DIR when set, else fall back to /output."""
+    override = os.environ.get("MAKEFUN_OUTPUT_DIR", "").strip()
+    if override:
+        return Path(override)
+    return Path(DEFAULT_OUTPUT_DIR)
+
+
+def build_entry_text() -> str:
+    """Compose the complete file contents: one glyph, no extras."""
+    glyph = chosen_glyph()
+    return glyph
+
+
+def passes_gate(text: str) -> bool:
+    """Self-check: text must be exactly one emoji inside the gate.
+
+    Three independent conditions, all must hold:
+    - length is a single character and inside 1..280;
+    - that character is the melting face, by code point;
+    - its Unicode category marks it as a symbol, not text.
     """
-    if not isinstance(text, str):
-        return "entry is not text"
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:
-        return "entry is not valid UTF-8 text"
-    if len(text) < 1:
-        return "entry is empty"
-    if len(text) > MAX_CHARS:
-        return "entry is %d characters, over the 280 character limit" % len(text)
-    if not text.strip():
-        return "entry is only whitespace"
+    if not (GATE_MIN_CHARS <= len(text) <= GATE_MAX_CHARS):
+        return False
     if len(text) != 1:
-        return "entry is %d characters, not exactly one emoji" % len(text)
-    return None
+        return False
+    sole_char = text[0]
+    if ord(sole_char) != MELTING_FACE_CODEPOINT:
+        return False
+    if not unicodedata.category(sole_char).startswith("So"):
+        return False
+    return True
 
 
-def main():
-    error = gate_check(ENTRY)
-    if error is not None:
-        raise SystemExit("invalid entry: %s" % error)
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(ENTRY)
+def write_entry(text: str, output_dir: Path) -> Path:
+    """Write the entry text to entry.txt, creating the dir if needed.
+
+    No trailing newline is added: the file holds the emoji and
+    nothing else, exactly as the gate requires.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    target = output_dir / OUTPUT_FILENAME
+    target.write_text(text, encoding="utf-8", newline="")
+    return target
+
+
+def main() -> int:
+    """Build the entry, gate-check it, then write it out."""
+    entry_text = build_entry_text()
+    if not passes_gate(entry_text):
+        print("entry failed its own gate check", file=sys.stderr)
+        return 1
+    target = write_entry(entry_text, resolve_output_dir())
+    print(f"wrote {target}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
